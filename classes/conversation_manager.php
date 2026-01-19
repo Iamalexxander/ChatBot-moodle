@@ -9,17 +9,18 @@ class conversation_manager {
     public function __construct($userid, $db) {
         $this->userid = $userid;
         $this->db = $db;
-        $this->session_key = 'chatbot_conversation_' . $userid;
+        $this->session_key = 'chillo_ai_conversation_' . $userid;
         
         // Asegurar que la sesión esté iniciada
-        if (!isset($_SESSION)) {
+        if (session_status() === PHP_SESSION_NONE) {
             @session_start();
         }
     }
     
     public function get_conversation_history() {
         $history = $_SESSION[$this->session_key] ?? [];
-        return array_slice($history, -10);
+        // Retornar últimas 15 interacciones para mantener contexto
+        return array_slice($history, -15);
     }
     
     public function add_message($role, $content) {
@@ -33,9 +34,9 @@ class conversation_manager {
             'timestamp' => time()
         ];
         
-        // Mantener solo los últimos 20 mensajes
-        if (count($_SESSION[$this->session_key]) > 20) {
-            $_SESSION[$this->session_key] = array_slice($_SESSION[$this->session_key], -20);
+        // Mantener solo los últimos 30 mensajes para no saturar la sesión
+        if (count($_SESSION[$this->session_key]) > 30) {
+            $_SESSION[$this->session_key] = array_slice($_SESSION[$this->session_key], -30);
         }
     }
     
@@ -49,7 +50,7 @@ class conversation_manager {
         $context = [];
         
         try {
-            // Contar tareas pendientes con consulta segura
+            // Contar tareas pendientes
             $pending_assignments = $this->safe_count_query(
                 "SELECT COUNT(*) FROM {assign} a
                  JOIN {enrol} e ON e.courseid = a.course
@@ -92,11 +93,12 @@ class conversation_manager {
                 'active_courses' => $active_courses
             ];
             
-            // Obtener elementos urgentes de forma segura
+            // Obtener elementos urgentes
             $context['urgent_items'] = $this->get_urgent_items_safe();
             
         } catch (Exception $e) {
-            // Si hay error en las consultas, usar valores por defecto
+            error_log('Context Error: ' . $e->getMessage());
+            // Valores por defecto en caso de error
             $context['user_stats'] = [
                 'pending_assignments' => 0,
                 'overdue_assignments' => 0,
@@ -115,6 +117,7 @@ class conversation_manager {
         try {
             return $this->db->count_records_sql($sql, $params);
         } catch (Exception $e) {
+            error_log('Count Query Error: ' . $e->getMessage());
             return 0;
         }
     }
@@ -128,7 +131,9 @@ class conversation_manager {
                     JOIN {enrol} e ON e.courseid = a.course
                     JOIN {user_enrolments} ue ON ue.enrolid = e.id
                     WHERE ue.userid = ? AND a.duedate BETWEEN ? AND ?
-                    UNION
+                    
+                    UNION ALL
+                    
                     SELECT q.id, q.name, q.timeclose as duedate, 'quiz' as type
                     FROM {quiz} q
                     JOIN {enrol} e ON e.courseid = q.course
@@ -141,6 +146,7 @@ class conversation_manager {
                 $this->userid, time(), $three_days
             ]) ?: [];
         } catch (Exception $e) {
+            error_log('Urgent Items Error: ' . $e->getMessage());
             return [];
         }
     }
@@ -154,4 +160,27 @@ class conversation_manager {
         
         return 'Usuario';
     }
+
+    /**
+     * Sistema de paginación para resultados
+     */
+    public function set_pagination($type, $page) {
+        $_SESSION["chillo_pagination_{$type}"] = $page;
+    }
+
+    public function get_pagination($type) {
+        return $_SESSION["chillo_pagination_{$type}"] ?? 1;
+    }
+
+    public function reset_pagination($type) {
+        unset($_SESSION["chillo_pagination_{$type}"]);
+    }
+
+    public function increment_pagination($type) {
+        $current = $this->get_pagination($type);
+        $this->set_pagination($type, $current + 1);
+        return $current + 1;
+    }
+
 }
+

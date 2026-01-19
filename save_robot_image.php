@@ -6,6 +6,6 @@ $base64 = '...aquí va toda la cadena base64 que me diste...';
 $base64 = preg_replace('#^data:image/\w+;base64,#i', '', $base64);
 
 $data = base64_decode($base64);
-file_put_contents(__DIR__.'/pix/robot.jpg', $data);
+file_put_contents(__DIR__.'/pix/chillo.jpg', $data);
 
-echo "Imagen robot.jpg creada correctamente en pix/";
+echo "Imagen chillo.jpg creada correctamente en pix/";
